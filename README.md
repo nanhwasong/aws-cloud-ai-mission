@@ -1,6 +1,6 @@
 # 클라우드에 내 작업 공간 만들고 AI 붙여 보기 (AWS 서울 리전 실습)
 
-> AWS 서울 리전(`ap-northeast-2`)에서 IAM 사용자 생성 → EC2 `t3.micro` 생성·보안 그룹 설정 → SSH 원격 접속·Nginx HTTP 200 확인 → 무료 AI API(Gemini) 환경변수 호출 → 보너스(중지·재시작 비교) → 모든 자원 삭제·재조회 및 CloudTrail 검증까지 완료한 최종 보고서입니다.
+> AWS 서울 리전(`ap-northeast-2`)에서 IAM 사용자 생성 → EC2 `t3.micro` 생성·보안 그룹 설정 → SSH 원격 접속·Nginx HTTP 200 확인 → 교육장 API 콘솔(gpt-5.4-mini) 환경변수 호출 → 보너스(중지·재시작 비교) → 모든 자원 삭제·재조회 및 CloudTrail 검증까지 완료한 최종 보고서입니다.
 
 ## 📁 저장소 구조
 
