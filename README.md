@@ -1,85 +1,99 @@
 # 클라우드에 내 작업 공간 만들고 AI 붙여 보기 (AWS 서울 리전 실습)
 
-> AWS 서울 리전(`ap-northeast-2`)에서 IAM 사용자 생성 → EC2 `t3.micro` 생성·보안 그룹 설정 → SSH 원격 접속·Nginx HTTP 200 확인 → 교육장 API 콘솔(gpt-5.4-mini) 환경변수 호출 → 보너스(중지·재시작 비교) → 모든 자원 삭제·재조회 및 CloudTrail 검증까지 완료한 최종 보고서입니다.
+> AWS 서울 리전(`ap-northeast-2`)에서 IAM 사용자 생성 → EC2 `t3.micro` 생성·보안 그룹 설정 → SSH 원격 접속·Nginx HTTP 200 확인 → **EC2 내부에서 교육장 API 콘솔(`gpt-5.4-mini`) 환경변수 호출** → 키 흔적 제거 확인 → 보너스(중지·재시작 비교) → 모든 자원 삭제·재조회 및 CloudTrail 검증까지 완료한 최종 보고서입니다.
+
+## 🧒 한눈에 쉽게 읽기 (원문 ↔ 쉬운 설명)
+
+### 1) 미션에서 다루는 8가지
+
+| 과제 원문 | 쉽게 말하면 |
+| --- | --- |
+| IAM 사용자 생성과 접근 권한 관리 | **알바 출입증 만들기** (마스터키 대신 오늘 실습용 계정만 따로 쓰기) |
+| 클라우드 인스턴스 생성과 키페어 접속 | **인터넷 컴퓨터 빌리고 열쇠로 들어가기** (서울 센터 컴퓨터 + 나만의 열쇠 파일) |
+| 보안 그룹으로 SSH 접근 범위 제한 | **내 자리에서만 문 열리게 잠그기** (다른 사람은 못 들어오게 IP 문지기 설정) |
+| 인스턴스 내부에서 웹 서버 응답 확인 | **빌린 컴퓨터 안에서 가게 문 열어 보기** (`200 OK` 잘 돌아가는지 확인) |
+| AI API 호출과 환경변수를 통한 키 관리 | **빌린 컴퓨터 안에서 AI 불러 보기** (비밀번호는 노트에 안 적고 머릿속 메모에만 잠깐 저장) |
+| 클라우드 자원 정리와 비용 관리 | **요금 안 나가게 싹 반납하기** (컴퓨터·열쇠·하드디스크 삭제 후 남은 거 없는지 재확인) |
+| CloudTrail 이벤트 기록으로 생성과 종료 확인 | **CCTV 기록 뽑기** (언제 빌리고 언제 반납했는지 AWS 공식 기록 확인) |
+| 오류 메시지 분석과 조치 기록 | **에러 일기 쓰기** (안 됐던 메시지랑 어떻게 고쳤는지 짝으로 적기) |
+
+### 2) 최종 결과물 & 작성 규칙
+
+| 과제 원문 | 쉽게 말하면 |
+| --- | --- |
+| `docs/cleanup-checklist.md` (자원 식별자·생성 시각·과금 시작 시점 표) | **빌린 물건 영수증 & 반납표** (번호·시간·언제부터 돈 나가는지 표) |
+| 삭제 뒤 다시 조회해 정리 여부 확인 기록 | **“진짜 다 치웠음!” 재확인 도장** |
+| CloudTrail 생성·종료 이벤트 2건 | **CCTV 출입 기록 2장** (켠 시각 + 끈 시각) |
+| `docs/run-log.md` (IAM 계정 번호·ARN 확인 결과) | **알바 출입증 인증샷(글자)** |
+| 인스턴스 식별자·접속·키 권한·SG SSH 22/tcp 허용 출처 | **방 번호 + 열쇠 잠금 + 문지기 IP 확인 기록** |
+| 키페어 이름과 보관 위치 (키 파일 제외) | **열쇠 이름표만 적고, 진짜 열쇠는 안 올리기** |
+| 웹 서버 실행 명령어 + HTTP 200 상태줄 | **가게 문 열고 “영업 중(200)” 받은 기록** |
+| AI API 요청·응답 원문 + 환경변수 설정 기록 (키 값 제외) | **AI와 나눈 대화 원문 + 비밀키는 안 보이게 가린 기록** |
+| `docs/troubleshooting.md` (오류 메시지 원문 + 해결 조치) | **에러 일기** (어떤 에러가 떴고 어떻게 고쳤는지) |
+| `README.md` (선택) | **과제 표지·요약집** |
+| 스크린샷 대신 출력 원문을 코드 블록에 기록 | **캡처 사진 말고 글자 그대로 복붙하기** |
+| 자원 식별자는 두 문서에서 동일 (보너스로 바뀐 공인 IP만 체크리스트에 새 값) | **방 번호·이름 똑같이 맞추기** (껐다 켜서 바뀐 IP만 반납표에 새 주소로!) |
+| API 키·비밀번호·키 파일 등 민감정보 제외 | **진짜 열쇠·비번은 GitHub에 절대 금지!** |
+
+### 3) 과제 목표 6가지 (스스로 설명할 수 있어야 하는 내용)
+
+| 과제 원문 | 쉽게 말하면 |
+| --- | --- |
+| 루트 계정이 아닌 실습용 IAM 사용자로 콘솔에 접근하고 리전을 지정하는 절차 | **마스터키 대신 알바 출입증으로 서울 지점에 들어가기** |
+| EC2 인스턴스를 만들고 키페어로 원격 접속해 그 안에서 명령어를 실행하는 절차 | **인터넷 컴퓨터 빌리고 열쇠로 들어가서 일 시키기** |
+| 인스턴스 안에서 웹 서버를 올리고 응답이 돌아오는 것을 확인하는 절차 | **빌린 컴퓨터 안에서 가게 문 열고 “영업 중(200)” 확인하기** |
+| AI API를 한 번 호출해 응답을 받고 AI API Key를 환경변수로 다루는 방법 | **비밀번호 안 들키게 AI한테 한 번 인사하고 대답 받기** |
+| 만든 자원을 목록으로 추적·정리·재확인하고 자원마다 과금 시작 시점을 설명 | **빌린 거 다 반납했는지 확인하고, 언제부터 돈 나가는지 알기** |
+| 오류 메시지를 읽어 원인을 좁히고 조치와 짝으로 기록하는 방법 | **에러 뜨면 당황하지 않고 원인 찾아서 해결법까지 짝지어 적기** |
+
+### 4) 보너스 과제 (“전원 껐다 켜 보기” 실험)
+
+| 과제 원문 | 쉽게 말하면 |
+| --- | --- |
+| 요구사항 2에서 만든 인스턴스를 그대로 사용 | **새로 만들지 말고 아까 빌린 그 컴퓨터로 실험하기** |
+| 요구사항 5의 정리를 하기 전에 수행 | **반납(삭제)하기 전에 먼저 해 보기** |
+| 인스턴스를 껐다가 다시 켜고 남은 것·사라진 것 확인 | **전원 OFF → ON 해 보고 살아남은 것·날아간 것 찾기** (파일, IP 등) |
+| 공인 IPv4 주소 행은 다시 켠 뒤의 값으로 고쳐 적기 | **껐다 켜면 집 주소(공인 IP)가 바뀌니까 반납표에는 새 주소로 수정!** |
+| 남은 것·사라진 것 비교 표 한 장을 `docs/run-log.md`에 덧붙이기 | **실험 결과 비교표를 실행 일기 맨 아래에 붙이기** |
+| 표 뒤에 서버를 오래 켜 두게 될 때 먼저 확인할 것 적기 | **“계속 켜 둘 거면 이거부터 확인!” 체크 메모 한 줄 쓰기** (요금·보안·고정 IP 등) |
+
+---
 
 ## 📁 저장소 구조
 
 ```text
 .
 ├── docs/
-│   ├── cleanup-checklist.md   # 자원 점검·정리 체크리스트 및 CloudTrail 이벤트 2건
-│   ├── run-log.md             # IAM·EC2·Nginx·AI API·보너스(중지/재시작) 실행 원문
+│   ├── cleanup-checklist.md   # 자원 점검·정리 체크리스트 및 CloudTrail 이벤트 4건
+│   ├── run-log.md             # IAM·EC2·Nginx·EC2 내부 AI API·보너스 실행 원문
 │   └── troubleshooting.md     # 실제 발생 오류 메시지 원문 및 조치 기록
-└── README.md                  # 발표·설명용 요약 및 배운 점
+└── README.md                  # 쉽게 읽기 표 + 발표·설명용 요약
 ```
 
 > **보안 준수**: API 키, 비밀번호, `.pem` 키 파일 본문은 저장소 어디에도 포함하지 않았습니다.
 
 ---
 
-## 🎯 과제 목표별 핵심 설명 (발표용 가이드)
+## 🎯 핵심 실습 요약 (v2 최종 검증본 · 서울 `ap-northeast-2`)
 
-### 1. 루트 계정 대신 실습용 IAM 사용자로 콘솔 접근 & 리전 지정
-- 루트 계정은 신규 가입 후 **패스키 기반 MFA**를 설정해 보호하고, 실제 작업은 **`NANA`** IAM 사용자(`arn:aws:iam::687406016448:user/NANA`, 계정 `687406016448`)로 수행했습니다.
-- 부여 정책: `AmazonEC2FullAccess`, `AWSCloudShellFullAccess`, `AWSCloudTrail_ReadOnlyAccess`
-- CloudShell에서 `aws sts get-caller-identity`와 `echo $AWS_REGION` (`ap-northeast-2`)로 계정과 서울 리전을 검증했습니다.
-
-### 2. EC2 `t3.micro` 생성, 키페어·보안 그룹 설정, SSH 원격 접속
-- 키페어 `nana-practice-key` (`key-0a2e04653a970ef1a`) 생성 후 `chmod 400`으로 본인 읽기 전용 권한 설정.
-- 보안 그룹 `nana-practice-sg` (`sg-0297738baca9a5b29`) 인바운드 규칙을 **SSH 22/tcp ← `43.201.254.132/32`(CloudShell IP)만 허용**으로 제한 (`0.0.0.0/0` 미사용).
-- Ubuntu 24.04 LTS(`ami-02b1f54355f068a87`), `t3.micro`, EBS 10GiB `gp3` 인스턴스 `i-031158a7f060032ee` 생성 후 SSH 접속 (`hostname: ip-172-31-38-201`, `whoami: ubuntu`).
-
-### 3. 인스턴스 내부 웹 서버(Nginx) 실행 및 HTTP 200 확인
-- `nginx 1.24.0` 설치·실행 및 `/var/www/html/index.html` 구성 후 `curl -I http://localhost`로 **`HTTP/1.1 200 OK`**, **`Server: nginx/1.24.0 (Ubuntu)`** 확인.
-
-### 4. AI API 환경변수 호출 & 키 보안 관리
-- 결제 수단 등록 없이 교육장에서 제공하는 **API 콘솔 (`https://copa.codyssey.kr/v1/chat/completions`, OpenAI 호환)** 가상 키를 선택하고, `os.environ["COURSE_API_KEY"]`로만 참조했습니다.
-- **`gpt-5.4-mini`**(차감 배수 0.5)로 호출해 **`HTTP 200 OK`** (`total_tokens: 49`) 응답 원문을 확보했습니다.
-- 실습 직후 일회성 보안 금고(`secret_once`)에서 키를 영구 삭제했습니다. *(사전 테스트용 Gemini 키도 삭제 완료)*
-
-### 5. [보너스] 인스턴스 중지 → 재시작 비교
-- 중지 전 공인 IP `43.201.98.196` → 재시작 후 **`3.34.199.180`**으로 변경됨.
-- `/tmp/temp_test.txt`는 재부팅 시 사라졌고, `InstanceId`·`PrivateIpAddress`·`VolumeId`·`/home/ubuntu/persist_test.txt`·`/var/www/html/index.html`은 유지됨.
-- 장기 운영 시에는 **EBS·공인 IPv4·`t3.micro unlimited` 크레딧 과금**, **SG 접근 범위**, **고정 IP(EIP)·영구 저장소 설계**를 먼저 확인해야 합니다.
-
-### 6. 자원 정리·재조회 및 CloudTrail 검증
-- 종료/삭제 완료: EC2 `i-031158a7f060032ee`(`terminated`), EBS `vol-0b6cc7f146f78b12c`(0건), 키페어 `nana-practice-key`(0건, `.pem` 파일 삭제), 보안 그룹 `sg-0297738baca9a5b29`(`default`만 잔존).
-- CloudTrail 조회(`ap-northeast-2`)로 `RunInstances` (`05:04:15Z`), `StopInstances` (`05:07:51Z`), `StartInstances` (`05:08:26Z`), `TerminateInstances` (`05:22:26Z`) 4건의 시각·사용자(`NANA`)·EventId를 모두 확인했습니다.
-
----
-
-## 💻 핵심 실행 코드 요약
-
-```bash
-# 1) IAM / 리전 확인
-aws sts get-caller-identity
-echo $AWS_REGION   # ap-northeast-2
-
-# 2) 키페어 권한 & SSH 접속
-chmod 400 ~/.ssh/nana-practice-key.pem
-ssh -i ~/.ssh/nana-practice-key.pem ubuntu@43.201.98.196
-
-# 3) Nginx 설치 및 내부 HTTP 200 확인
-sudo apt-get update -y && sudo apt-get install -y nginx
-echo '<h1>Hello from AWS EC2 (Seoul ap-northeast-2)</h1>' | sudo tee /var/www/html/index.html
-curl -I http://localhost
-
-# 4) 자원 정리 & CloudTrail 확인
-aws ec2 terminate-instances --instance-ids i-031158a7f060032ee
-aws ec2 delete-key-pair --key-name nana-practice-key
-aws ec2 delete-security-group --group-id sg-0297738baca9a5b29
-aws cloudtrail lookup-events --lookup-attributes AttributeKey=ResourceName,AttributeValue=i-031158a7f060032ee --region ap-northeast-2
-```
+| 항목 | 결과 |
+| --- | --- |
+| **계정 / IAM 사용자** | 계정 `687406016448` · `arn:aws:iam::687406016448:user/NANA` (루트 패스키 MFA 설정) |
+| **EC2 인스턴스** | `i-0286b8b95cc9a7857` (`t3.micro`, Ubuntu 24.04 LTS, EBS `vol-0490a628a61139ae1` 10GiB `gp3`) |
+| **키페어 / 권한** | `nana-practice-key-v2` (`key-0437365dcc2bbc164`, `-r--------` 본인 읽기 전용) |
+| **보안 그룹 (SSH 22/tcp)** | `sg-091fb6bc9a09e91d6` — CloudShell IP(`/32`)만 허용 (`52.78.214.117/32` → `3.36.14.136/32` 갱신, `0.0.0.0/0` 미사용) |
+| **웹 서버 (EC2 내부)** | `nginx/1.24.0 (Ubuntu)` · `HTTP/1.1 200 OK` |
+| **AI API (EC2 내부 호출)** | `https://copa.codyssey.kr/v1/chat/completions` · `gpt-5.4-mini` · **`HTTP_STATUS: 200`** (`total_tokens: 42`) |
+| **키 흔적 점검** | `ENV_AFTER_UNSET=0` · `HISTORY_SK_COUNT=0` · `CALL_ONCE_SK_COUNT=0` |
+| **보너스 (중지 → 재시작)** | 공인 IP `13.209.43.29` → **`13.209.97.106`** · `/tmp/temp_test.txt` 사라짐 · `~/persist_test.txt` 및 Nginx 유지 |
+| **정리 후 재조회** | EC2 `terminated` · EBS 0건 · 키페어 0건 · SG `default`만 잔존 |
+| **CloudTrail 이벤트** | `RunInstances` · `StopInstances` · `StartInstances` · `TerminateInstances` 4건 모두 확인 |
 
 ---
 
 ## 🌱 프로젝트를 진행하며 배운 점
 
-1. **권한 분리(IAM)의 중요성**: 루트 계정은 MFA로 잠가 두고 평소 실습·작업은 필요한 정책만 연결한 IAM 사용자로 수행해야 실수나 유출 피해를 줄일 수 있음을 몸소 체감했습니다.
-2. **네트워크·비용 기본기**: 보안 그룹에서 SSH 22/tcp를 내 IP(`/32`)로만 제한하는 방법, 그리고 인스턴스를 **중지(Stop)**해도 EBS 볼륨 요금은 계속 발생하고 공인 IPv4 주소가 바뀐다는 차이를 실제 `stop → start` 비교로 확실히 이해했습니다.
-3. **API 키 보안과 오류 읽기**: 키는 절대 코드나 저장소에 적지 않고 환경변수로 다뤄야 하며, HTTP 400(`API_KEY_INVALID`)·404(구버전 모델 종료 안내)처럼 오류 메시지 원문을 읽으면 바로 해결 방향이 보인다는 점을 익혔습니다.
-4. **감사 로그(CloudTrail) 검증**: 단순히 "삭제 버튼을 눌렀다"에서 끝내지 않고, 리소스 재조회와 CloudTrail 이벤트 기록(`RunInstances`, `TerminateInstances`)까지 확인해야 비로소 클라우드 운영 사이클이 완성된다는 것을 배웠습니다.
-
-## 🏁 프로젝트를 마치며
-
-처음에는 AWS 계정 구조, 리전, IAM, EC2, 보안 그룹 용어가 낯설고 어렵게 느껴졌지만, 직접 계정을 만들고 서버 한 대를 띄워 Nginx와 AI API까지 연결한 뒤 깨끗하게 정리까지 마쳐 보니 클라우드 전체 흐름이 한눈에 그려졌습니다. 특히 중간에 만난 실제 오류들을 숨기지 않고 원인과 조치로 기록해 두어, 앞으로 새로운 클라우드 실습이나 서비스 운영을 할 때도 같은 기준으로 안전하게 다룰 수 있을 것 같습니다.
+1. **권한 분리(IAM)의 중요성**: 루트 계정은 MFA로 잠가 두고 평소 실습·작업은 필요한 정책만 연결한 IAM 사용자로 수행해야 실수나 유출 피해를 줄일 수 있음을 체감했습니다.
+2. **네트워크·비용 기본기**: CloudShell의 임시 IP는 세션마다 바뀔 수 있어 `/32`로 다시 제한해 접속했고, 인스턴스를 중지해도 EBS 볼륨 요금은 계속 발생하며 공인 IPv4 주소가 바뀐다는 점을 직접 확인했습니다.
+3. **API 키 보안과 오류 읽기**: `400`(제어문자), `401`(키 중복 붙여넣기), `403`(호환 방식 불일치) 같은 실제 오류 원문을 읽어 원인을 좁히고, 환경변수(`read -s`)로 다룬 뒤 `unset`과 파일/기록 점검(`0`)까지 마쳤습니다.
+4. **감사 로그(CloudTrail) 검증**: 단순히 삭제만 하는 것이 아니라 리소스 재조회와 CloudTrail 이벤트 기록(`RunInstances`, `TerminateInstances`)까지 확인해야 비로소 클라우드 운영 사이클이 완성된다는 것을 배웠습니다.
